@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "Job": {
+      "title": "Job",
+      "description": "A part-time job (brigáda) belonging to an authenticated user with a default hourly rate and color.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the job owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the part-time job.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hourlyRate": {
+          "type": "number",
+          "description": "Default hourly wage in CZK (must be > 0 and <= 100000)."
+        },
+        "color": {
+          "type": "string",
+          "description": "Color token used to visually distinguish the job.",
+          "enum": ["emerald", "blue", "amber", "rose", "violet", "teal", "slate", "orange"],
+          "maxLength": 16
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the job is archived (hidden from new shift selection while preserving history)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the job was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the job was last updated."
+        }
+      },
+      "required": ["ownerId", "name", "hourlyRate", "color", "archived", "createdAt", "updatedAt"]
+    },
+    "Shift": {
+      "title": "Shift",
+      "description": "A logged work shift tied to a user's part-time job on a specific calendar day.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the shift owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobId": {
+          "type": "string",
+          "description": "Document ID of the parent job in /jobs/{jobId}.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Shift calendar date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "entryMode": {
+          "type": "string",
+          "description": "How worked duration was entered: direct hours or start/end time range.",
+          "enum": ["hours", "range"],
+          "maxLength": 10
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Optional start time in HH:MM format (empty string in hours mode).",
+          "maxLength": 5,
+          "pattern": "^(|[0-2][0-9]:[0-5][0-9])$"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "Optional end time in HH:MM format (empty string in hours mode).",
+          "maxLength": 5,
+          "pattern": "^(|[0-2][0-9]:[0-5][0-9])$"
+        },
+        "breakMinutes": {
+          "type": "number",
+          "description": "Unpaid break duration in minutes (0 to 720)."
+        },
+        "hours": {
+          "type": "number",
+          "description": "Net worked hours (> 0 and <= 24)."
+        },
+        "hourlyRate": {
+          "type": "number",
+          "description": "Hourly rate in CZK applied to this shift (> 0 and <= 100000)."
+        },
+        "earnings": {
+          "type": "number",
+          "description": "Calculated shift earnings in CZK (hours * hourlyRate)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short note about the shift.",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the shift was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the shift was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "jobId",
+        "date",
+        "entryMode",
+        "startTime",
+        "endTime",
+        "breakMinutes",
+        "hours",
+        "hourlyRate",
+        "earnings",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "User-owned part-time jobs with default hourly rates and visual color tags."
+    },
+    "/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/Shift" },
+      "description": "User-owned work shifts linked to a parent job for a given calendar date."
+    }
+  }
+}

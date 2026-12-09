@@ -1,0 +1,6 @@
+{
+  "name": "Brigádník",
+  "description": "Webová aplikace pro evidenci více brigád, zápis odpracovaných směn a automatický výpočet výdělku s cloudovou synchronizací.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

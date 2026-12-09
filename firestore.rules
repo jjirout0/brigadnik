@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidColor(color) {
+      return color is string && color.size() <= 16 && color in ['emerald', 'blue', 'amber', 'rose', 'violet', 'teal', 'slate', 'orange'];
+    }
+
+    function isValidEntryMode(mode) {
+      return mode is string && mode.size() <= 10 && mode in ['hours', 'range'];
+    }
+
+    function isValidTimeOrEmpty(val) {
+      return val is string && val.size() <= 5 && val.matches('^(|[0-2][0-9]:[0-5][0-9])$');
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'hourlyRate', 'color', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'hourlyRate', 'color', 'archived', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.hourlyRate is number && data.hourlyRate > 0 && data.hourlyRate <= 100000
+        && isValidColor(data.color)
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShift(data) {
+      return data.keys().hasAll([
+          'ownerId', 'jobId', 'date', 'entryMode', 'startTime', 'endTime',
+          'breakMinutes', 'hours', 'hourlyRate', 'earnings', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'jobId', 'date', 'entryMode', 'startTime', 'endTime',
+          'breakMinutes', 'hours', 'hourlyRate', 'earnings', 'note', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.jobId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isValidEntryMode(data.entryMode)
+        && isValidTimeOrEmpty(data.startTime)
+        && isValidTimeOrEmpty(data.endTime)
+        && data.breakMinutes is number && data.breakMinutes >= 0 && data.breakMinutes <= 720
+        && data.hours is number && data.hours > 0 && data.hours <= 24
+        && data.hourlyRate is number && data.hourlyRate > 0 && data.hourlyRate <= 100000
+        && data.earnings is number && data.earnings >= 0 && data.earnings <= 2400000
+        && data.note is string && data.note.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function ownsParentJob(jobId) {
+      return exists(/databases/$(database)/documents/jobs/$(jobId))
+        && get(/databases/$(database)/documents/jobs/$(jobId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Collection: /jobs/{jobId} ---
+    match /jobs/{jobId} {
+      allow get: if isSignedIn()
+        && isValidId(jobId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit job details or archive status
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hourlyRate', 'color', 'archived', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(jobId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Collection: /shifts/{shiftId} ---
+    match /shifts/{shiftId} {
+      allow get: if isSignedIn()
+        && isValidId(shiftId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(shiftId)
+        && isValidShift(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsParentJob(incoming().jobId);
+
+      allow update: if isVerifiedUser()
+        && isValidId(shiftId)
+        && isValidShift(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit shift details (same or reassigned user-owned job)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'jobId', 'date', 'entryMode', 'startTime', 'endTime',
+              'breakMinutes', 'hours', 'hourlyRate', 'earnings', 'note', 'updatedAt'
+            ])
+            && (incoming().jobId == existing().jobId || ownsParentJob(incoming().jobId))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(shiftId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
